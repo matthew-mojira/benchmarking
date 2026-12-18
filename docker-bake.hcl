@@ -7,6 +7,9 @@ variable "COMMITS" {
     "cpython-3.13.18" = "0d4bd512fc429e3d4eacdd113c975e161f21644d"
     "cpython-3.14.11" = "28de0e370c679378fe11ef1de8aecc6df1329e99"
     "cpython-3.15.3"  = "3c3c05ec04b647b404a16fc93ec6ab8bd2e1e2d3"
+    "pypy-3.10-v7.3.19" = "64367dfeb2639a9eabdcf1659f804efc47a783ce"
+    "pypy-3.11-v8.0.1"  = "ec82f20141cf9ea824c824ddd066b7e210aa97fb"
+    "pypy-3.12-v8.1.1"  = "332f95ac5277e19b8e1bab12314926adcdf599eb"
   }
 }
 
@@ -31,6 +34,11 @@ variable "WASI_SDK" {
 # wasmtime version that builds and runs the WASI images.
 variable "WASMTIME" {
   default = "47.0.2"
+}
+
+# PyPy2.7 version that translates PyPy.
+variable "PYPY2" {
+  default = "8.1.1"
 }
 
 # Docker platform the image runs on for each target.
@@ -69,6 +77,12 @@ target "bench" {
       { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.13.18", config = "default" },
       { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.14.11", config = "default" },
       { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.15.3",  config = "default" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.10-v7.3.19", config = "jit" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.10-v7.3.19", config = "o2" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.11-v8.0.1",  config = "jit" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.11-v8.0.1",  config = "o2" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.12-v8.1.1",  config = "jit" },
+      { lang = "python", impl = "pypy",    target = "x86_64-linux", version = "3.12-v8.1.1",  config = "o2" },
     ]
   }
   context    = "."
@@ -82,6 +96,7 @@ target "bench" {
     LLVM_VERSION     = lookup(LLVM, "${b.impl}-${b.target}-${b.version}-${b.config}", "")
     WASI_SDK_VERSION = lookup(WASI_SDK, "${b.impl}-${b.target}-${b.version}", "")
     WASMTIME_VERSION = WASMTIME
+    PYPY2_VERSION    = PYPY2
   }
   tags   = ["bench/${b.lang}/${b.impl}-${b.target}:${b.version}-${b.config}"]
   labels = { benchmarking = "true" }

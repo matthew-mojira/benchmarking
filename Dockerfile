@@ -69,3 +69,25 @@ ARG CONFIG
 COPY --from=cpython-src / /opt/cpython/$VERSION-$CONFIG/
 RUN bash build/cpython-wasi.sh "$VERSION" "$CONFIG" "/opt/cpython/$VERSION-$CONFIG"
 COPY --from=wasm-engines / /
+
+# pypy
+
+FROM scratch AS pypy-src
+ARG COMMIT
+ADD --keep-git-dir=true https://github.com/pypy/pypy.git#${COMMIT} /
+
+# Installs the packages PyPy's build needs and the prebuilt PyPy2.7 that
+# translates PyPy.
+FROM base AS pypy-linux
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc make libffi-dev pkg-config zlib1g-dev libbz2-dev \
+      libsqlite3-dev libncurses-dev libexpat1-dev libssl-dev libgdbm-dev tk-dev libgc-dev liblzma-dev
+ARG PYPY2_VERSION
+RUN curl -fsSL "https://downloads.python.org/pypy/pypy2.7-v$PYPY2_VERSION-linux64.tar.gz" \
+  | tar -xz -C /opt \
+ && ln -s "/opt/pypy2.7-v$PYPY2_VERSION-linux64/bin/pypy2.7" /usr/local/bin/pypy2.7
+COPY build/pypy.sh build/
+ARG VERSION
+ARG CONFIG
+RUN --mount=type=bind,from=pypy-src,target=/src/pypy,rw \
+    bash build/pypy.sh "$VERSION" "$CONFIG" /src/pypy
