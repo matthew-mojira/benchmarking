@@ -19,10 +19,25 @@ variable "LLVM" {
   }
 }
 
+# WASI SDK major version for each build that needs one.
+variable "WASI_SDK" {
+  default = {
+    "cpython-wasm32-wasi-3.13.18" = "24"
+    "cpython-wasm32-wasi-3.14.11" = "24"
+    "cpython-wasm32-wasi-3.15.3"  = "33"
+  }
+}
+
+# wasmtime version that builds and runs the WASI images.
+variable "WASMTIME" {
+  default = "47.0.2"
+}
+
 # Docker platform the image runs on for each target.
 variable "PLATFORMS" {
   default = {
     "x86_64-linux" = "linux/amd64"
+    "wasm32-wasi"  = "linux/amd64"
   }
 }
 
@@ -51,6 +66,9 @@ target "bench" {
       { lang = "python", impl = "cpython", target = "x86_64-linux", version = "3.15.3",  config = "default" },
       { lang = "python", impl = "cpython", target = "x86_64-linux", version = "3.15.3",  config = "opt" },
       { lang = "python", impl = "cpython", target = "x86_64-linux", version = "3.15.3",  config = "jit" },
+      { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.13.18", config = "default" },
+      { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.14.11", config = "default" },
+      { lang = "python", impl = "cpython", target = "wasm32-wasi",  version = "3.15.3",  config = "default" },
     ]
   }
   context    = "."
@@ -58,10 +76,12 @@ target "bench" {
   target     = "${b.impl}-${split("-", b.target)[1]}"
   platforms  = [PLATFORMS[b.target]]
   args = {
-    VERSION      = b.version
-    COMMIT       = COMMITS["${b.impl}-${b.version}"]
-    CONFIG       = b.config
-    LLVM_VERSION = lookup(LLVM, "${b.impl}-${b.target}-${b.version}-${b.config}", "")
+    VERSION          = b.version
+    COMMIT           = COMMITS["${b.impl}-${b.version}"]
+    CONFIG           = b.config
+    LLVM_VERSION     = lookup(LLVM, "${b.impl}-${b.target}-${b.version}-${b.config}", "")
+    WASI_SDK_VERSION = lookup(WASI_SDK, "${b.impl}-${b.target}-${b.version}", "")
+    WASMTIME_VERSION = WASMTIME
   }
   tags   = ["bench/${b.lang}/${b.impl}-${b.target}:${b.version}-${b.config}"]
   labels = { benchmarking = "true" }

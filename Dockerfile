@@ -13,6 +13,42 @@ RUN if [ -n "$LLVM_VERSION" ]; then \
    && apt-get install -y --no-install-recommends "clang-$LLVM_VERSION" "llvm-$LLVM_VERSION"; \
     fi
 
+# Installs wasmtime and the WASI SDK of version WASI_SDK_VERSION.
+FROM base AS wasi
+ARG WASMTIME_VERSION
+RUN curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/v$WASMTIME_VERSION/wasmtime-v$WASMTIME_VERSION-x86_64-linux.tar.xz" \
+  | tar -xJ -C /opt \
+ && ln -s "/opt/wasmtime-v$WASMTIME_VERSION-x86_64-linux/wasmtime" /usr/local/bin/wasmtime
+ARG WASI_SDK_VERSION
+RUN curl -fsSL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sdk-$WASI_SDK_VERSION.0-x86_64-linux.tar.gz" \
+  | tar -xz -C /opt \
+ && ln -s "/opt/wasi-sdk-$WASI_SDK_VERSION.0-x86_64-linux" /opt/wasi-sdk
+
+# Wasm engines
+
+# Installs the newest wasmtime build of the main branch.
+FROM base AS engine-wasmtime
+ADD https://github.com/bytecodealliance/wasmtime/releases/download/dev/wasmtime-dev-x86_64-linux.tar.xz /tmp/
+RUN mkdir -p /opt/engines/wasmtime /opt/engines/bin \
+ && tar -xJf /tmp/wasmtime-dev-x86_64-linux.tar.xz -C /opt/engines/wasmtime --strip-components=1 \
+ && ln -s /opt/engines/wasmtime/wasmtime /opt/engines/bin/wasmtime
+
+# Builds Virgil and then Wizard from the newest commits of their default branches.
+FROM base AS engine-wizard
+ADD --keep-git-dir=true https://github.com/titzer/virgil.git /build/virgil
+ADD --keep-git-dir=true https://github.com/titzer/wizard-engine.git /opt/engines/wizard-engine
+ENV PATH=$PATH:/build/virgil/bin
+RUN make -C /build/virgil
+RUN git -C /opt/engines/wizard-engine fetch --unshallow \
+ && make -C /opt/engines/wizard-engine -j \
+ && mkdir -p /opt/engines/bin \
+ && ln -s /opt/engines/wizard-engine/bin/wizeng.x86-64-linux /opt/engines/bin/wizeng
+
+# Collects every engine under /opt/engines, with a link to each in /opt/engines/bin.
+FROM scratch AS wasm-engines
+COPY --from=engine-wasmtime /opt/engines /opt/engines
+COPY --from=engine-wizard /opt/engines /opt/engines
+
 # cpython
 
 FROM scratch AS cpython-src
@@ -25,3 +61,11 @@ ARG VERSION
 ARG CONFIG
 RUN --mount=type=bind,from=cpython-src,target=/src/cpython,rw \
     bash build/cpython.sh "$VERSION" "$CONFIG" /src/cpython
+
+FROM wasi AS cpython-wasi
+COPY build/cpython-wasi.sh build/
+ARG VERSION
+ARG CONFIG
+COPY --from=cpython-src / /opt/cpython/$VERSION-$CONFIG/
+RUN bash build/cpython-wasi.sh "$VERSION" "$CONFIG" "/opt/cpython/$VERSION-$CONFIG"
+COPY --from=wasm-engines / /
